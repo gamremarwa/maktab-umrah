@@ -125,6 +125,7 @@ function card(p){ // بطاقة وحدة: كل إشي بينحفظ وإنتِ ب
   <div><label for="paid">دفع لهلأ</label><input id="paid" class="ltr" inputmode="decimal" maxlength="10" value="${esc(p.paid)}"></div><div><label for="fee">عمولتك منه</label><input id="fee" class="ltr" inputmode="decimal" maxlength="10" value="${esc(p.fee)}"></div></div>
   <p id="lf" role="status"></p><button type="button" class="wide" id="full"></button>
   <label for="note">ملاحظة</label><textarea id="note" rows="2" maxlength="300" placeholder="مثلاً: الرمز ما وصل، نجرّب بكرا">${esc(p.note)}</textarea>
+  <div class="row"><button type="button" id="pdf">طباعة أو PDF</button></div><p class="dim">بدون الدفع، وبدون الإيميل وكلمة السر والملاحظة.</p>
   <div class="row"><button class="danger" id="del">حذف البطاقة</button></div>`);
   const main=$('#main');
   const sync=()=>{const m=missing(p),w=passWarn(p);$('#dt').innerHTML=dots(p);REQ.forEach(f=>$(`label[for=f-${f.id}] .dot`).classList.toggle('on',!m.includes(f)));$('#pw6').textContent=w;$('#pw6').hidden=!w};
@@ -144,6 +145,7 @@ function card(p){ // بطاقة وحدة: كل إشي بينحفظ وإنتِ ب
     if(b.className==='cp'){const i=b.parentNode.querySelector('input,select'),f=i.dataset.f&&FIELDS.find(x=>x.id===i.dataset.f),v=f?clean(f,i.value):i.value.trim();v?copy(v,'انتسخ. الصقيها بنسك'):toast('الخانة فاضية')}
     else if(b.dataset.v){p.book=b.dataset.v;keep();tell();document.querySelectorAll('#bk button').forEach(x=>x.setAttribute('aria-pressed',x===b))}
     else if(b.dataset.rm){const i=+b.dataset.rm,[o]=p.x.splice(i,1);keep();xs();toast(`انحذفت خانة ${o.l}`,'تراجع',()=>{p.x.splice(i,0,o);save();if($('#xs'))xs()})}
+    else if(b.id==='pdf'){if(!p.d.nameAr&&!p.d.nameEn)return $('#sv').click();go('c-'+p.id)}
     else if(b.id==='cm')copy(bookMsg(p),'انتسخت الرسالة')
     else if(b.id==='eye'){const on=$('#f-pw').classList.toggle('sec');b.textContent=on?'إظهار':'إخفاء'}
     else if(b.id==='gen'){const mk=()=>{const c='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint32Array(10));return Array.from(r,n=>c[n%c.length]).join('')+'@'+r[0]%10};
@@ -188,6 +190,14 @@ function safe(){
       await save();go('list');toast(`انضاف ${n.length} من النسخة`)}catch{$('#re').textContent='الملف مش صحيح أو كلمة السر غلط'}};
   bindPass(async a=>{await setPass(a);go('list');toast('تغيّرت كلمة السر')});
 }
+function paper(p){ // بطاقة للطباعة: بدون دفع، إيميل، كلمة سر، أو ملاحظة داخلية
+  head('طباعة البطاقة',framed?'الطباعة بتشتغل من الموقع النهائي':'اختاري «حفظ كملف PDF» من شاشة الطباعة','p-'+p.id);
+  const ltr=f=>f.ltr||f.date,rows=INFO.filter(f=>p.d[f.id]).map(f=>[f.label,p.d[f.id],ltr(f)]).concat(p.x.filter(x=>x.v.trim()).map(x=>[x.l,x.v]));
+  const bk=[['الحالة',BOOK.find(b=>b[0]===p.book)[1]],p.ud&&['العمرة',when(p.ud,p.ut)],p.rd&&['الروضة',when(p.rd,p.rt)],p.at.trim()&&['رقم الحجز',p.at.trim()]].filter(Boolean);
+  const dl=a=>`<dl>${a.map(([l,v,d])=>`<div><dt>${esc(l)}</dt><dd>${d?`<bdi>${esc(v)}</bdi>`:esc(v)}</dd></div>`).join('')}</dl>`;
+  M(`${framed?'':'<div class="row noprint"><button class="main" id="go">طباعة أو حفظ PDF</button></div>'}<article class="sheet"><h2>${esc(name(p))}</h2><h3>الحجز على نسك</h3>${dl(bk)}${rows.length?`<h3>البيانات</h3>${dl(rows)}`:''}</article>`);
+  if($('#go'))$('#go').onclick=()=>{const t=document.title;document.title=`بطاقة ${name(p)}`;addEventListener('afterprint',()=>{document.title=t},{once:true});print()};
+}
 function sheet(){
   const r=S.people.filter(p=>p.book!=='ok'&&p.book!=='cancel');
   head('ورقة الحجز','افتحيها على الكمبيوتر أو اطبعيها، وخلّي نسك لحاله على الجوال','list');
@@ -213,6 +223,7 @@ function route(){
   $('#tabs').hidden=false;$('#main').oninput=$('#main').onclick=null;
   if(!S)return gate();
   if(h==='new')card();
+  else if(h.startsWith('c-')&&(p=by(h.slice(2))))paper(p);
   else if(h==='safe'&&online){safe()}
   else if(h==='needs'){tab='needs';needs()}
   else if(h==='sheet')sheet();
