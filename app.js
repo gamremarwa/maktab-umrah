@@ -2,23 +2,23 @@
 {
 /* ---------- الحقول. req = نسك بيطلبه حسب الأدلة المنشورة ---------- */
 const FIELDS = [
+  {id:'nameAr', label:'الاسم الكامل بالعربي', req:1, max:80},
   {id:'email', label:'الإيميل', req:1, acct:1, ltr:1, max:100, type:'email', bad:v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)?'':'الإيميل ناقص، تأكدي من @ والنقطة'},
   {id:'pw', label:'كلمة السر', req:1, acct:1, ltr:1, max:64, secret:1, bad:v=>v.length>=8&&/[A-Za-z]/.test(v)&&/\d/.test(v)&&/[^A-Za-z0-9]/.test(v)?'':'لازم 8 خانات أو أكثر، فيها حروف وأرقام ورموز'},
-  {id:'nameAr', label:'الاسم الكامل بالعربي', req:1, max:80},
-  {id:'nameEn', label:'الاسم بالإنجليزي زي الجواز', req:1, ltr:1, max:80, up:1, hint:'حرف بحرف زي ما هو مكتوب بالجواز', bad:v=>/^[A-Z][A-Z '\-]+$/.test(v)?'':'اكتبيه بحروف إنجليزية زي الجواز'},
-  {id:'sex', label:'الجنس', req:1, opts:['أنثى','ذكر'], hint:'مواعيد الروضة للنساء غير مواعيد الرجال'},
+  {id:'nameEn', label:'الاسم بالإنجليزي زي الجواز', req:1, ltr:1, max:80, up:1, bad:v=>/^[A-Z][A-Z '\-]+$/.test(v)?'':'اكتبيه بحروف إنجليزية زي الجواز'},
+  {id:'sex', label:'الجنس', req:1, opts:['أنثى','ذكر']},
   {id:'dob', label:'تاريخ الميلاد', req:1, date:1},
-  {id:'nat', label:'الجنسية', req:1, max:40, hint:'زي ما هي بالجواز'},
+  {id:'nat', label:'الجنسية', req:1, max:40},
   {id:'pass', label:'رقم الجواز', req:1, ltr:1, up:1, max:20, bad:v=>/^[A-Z0-9]{5,20}$/.test(v)?'':'رقم الجواز حروف إنجليزية وأرقام بس، بدون فراغات'},
   {id:'visa', label:'رقم التأشيرة', req:1, ltr:1, up:1, max:20, bad:v=>/^[A-Z0-9]{5,20}$/.test(v)?'':'رقم التأشيرة أرقام بس، بدون فراغات'},
-  {id:'phone', label:'رقم الجوال مع مقدمة الدولة', req:1, ltr:1, max:20, type:'tel', ph:'+970…', hint:'رمز نسك بيوصل SMS على هالرقم، فلازم يكون مع المعتمر أو ابنه', bad:v=>/^\+\d{9,15}$/.test(v)?'':'ابدأ الرقم بـ + ومقدمة الدولة'},
-  {id:'passExp', label:'تاريخ انتهاء الجواز', date:1, hint:'مش لنسك، بس عشان ننتبه إذا قرّب ينتهي'},
-  {id:'wa', label:'واتساب المعتمر أو ابنه', ltr:1, max:20, type:'tel', ph:'+970…', hint:'إذا غير رقم الجوال اللي فوق', bad:v=>/^\+\d{9,15}$/.test(v)?'':'ابدأ الرقم بـ + ومقدمة الدولة'},
+  {id:'phone', label:'رقم الجوال مع مقدمة الدولة', req:1, ltr:1, max:20, type:'tel', ph:'+970…', bad:v=>/^\+\d{9,15}$/.test(v)?'':'ابدأ الرقم بـ + ومقدمة الدولة'},
+  {id:'passExp', label:'تاريخ انتهاء الجواز', date:1},
+  {id:'wa', label:'واتساب المعتمر أو ابنه', ltr:1, max:20, type:'tel', ph:'+970…', bad:v=>/^\+\d{9,15}$/.test(v)?'':'ابدأ الرقم بـ + ومقدمة الدولة'},
   {id:'hotel', label:'الفندق بمكة أو المدينة', max:120},
   {id:'arrive', label:'تاريخ الوصول', date:1},
-  {id:'with', label:'مسافر مع مين؟', max:80, hint:'اسم صاحب الحساب إذا رح ينضاف كمرافق'}
+  {id:'with', label:'مسافر مع مين؟', max:80}
 ];
-const REQ = FIELDS.filter(f=>f.req), GUEST = FIELDS.filter(f=>!f.acct), GREQ = GUEST.filter(f=>f.req);
+const REQ = FIELDS.filter(f=>f.req), INFO = FIELDS.filter(f=>!f.acct&&f.id!=='nameAr');
 const BOOK = [['no','ما صار حجز'],['ok','تم الحجز'],['stuck','علّق'],['cancel','ملغي']];
 const TAGS = {miss:'ناقصه بيانات',ready:'جاهز للحجز',stuck:'علّق',ok:'تم الحجز',cancel:'ملغي'};
 const CUR = ['₪','$','د.أ'];
@@ -30,12 +30,12 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(36).padStart(2,'0')).join('');
 const person=d=>({id:uid(),d,x:[],book:'no',at:'',ud:'',ut:'',rd:'',rt:'',due:'',fee:'',paid:'',cur:'₪',note:''});
 const fixed=s=>({...s,people:(Array.isArray(s?.people)?s.people:[]).map(p=>({...person({}),...p,book:p.book||(p.umra==='ok'&&p.rawda==='ok'?'ok':p.umra==='stuck'||p.rawda==='stuck'?'stuck':'no')}))});
-const first=()=>({office:'',wa:'',people:[person({nameAr:'مروة محمود غمري'})]});
+const first=()=>({people:[person({nameAr:'مروة محمود غمري'})]});
 const stored=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}};
 let S=null, canStore=true, K=null, salt='', until=0; // K = مفتاح القفل، بالذاكرة وبـ IndexedDB لمدة IDLE
 const IDLE=30*60e3, ITER=600000;
 const framed=(()=>{try{return self!==top}catch{return true}})();
-const online=/^https?:$/.test(location.protocol)&&!framed&&!!crypto.subtle; // الرابط بيشتغل بس على موقع منشور
+const online=/^https?:$/.test(location.protocol)&&!framed&&!!crypto.subtle; // القفل بيشتغل بس على موقع منشور
 
 /* ---------- القفل: البيانات مشفّرة على الجهاز بكلمة سر المكتب ---------- */
 const put=v=>{try{localStorage.setItem(KEY,JSON.stringify(v));canStore=true}catch{canStore=false}};
@@ -57,7 +57,6 @@ const setPass=async pw=>{await busy;const sl=b64(crypto.getRandomValues(new Uint
 const latin=s=>s.replace(/[٠-٩]/g,c=>c.charCodeAt(0)-0x660).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-0x6f0);
 const clean=(f,v)=>{if(f.secret)return String(v??'').trim().slice(0,f.max);v=latin(String(v??'')).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim().slice(0,f.max||40);
   if(f.up)v=v.toUpperCase(); if(f.type==='tel')v=v.replace(/[^\d+]/g,'').replace(/^00/,'+'); return v};
-const cleanAll=o=>Object.fromEntries(GUEST.map(f=>[f.id,clean(f,o?.[f.id])]).filter(x=>x[1]));
 const toDate=v=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v||'');if(!m)return null;const d=new Date(+m[3],m[2]-1,+m[1]);return d.getMonth()===m[2]-1&&d.getDate()===+m[1]&&+m[3]>1900?d:null};
 const problem=(f,v)=>{if(!v)return f.req?'هاي المعلومة لازمة':'';
   if(f.date){const d=toDate(v);if(!d)return 'اكتبه يوم/شهر/سنة، مثل 05/09/1950';if(f.id==='dob'&&d>new Date())return 'تاريخ الميلاد لازم يكون بالماضي'}
@@ -76,39 +75,12 @@ let tt;
 const toast=(msg,act,fn)=>{const t=$('#toast');t.textContent=msg;if(act){const b=document.createElement('button');b.textContent=act;b.onclick=()=>{t.hidden=true;fn()};t.append(b)}t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,act?8000:2500)};
 const copy=async(v,ok)=>{try{await navigator.clipboard.writeText(v);toast(ok)}catch{toast('ما زبط النسخ. اضغطي مطوّل على النص وانسخيه')}};
 
-/* ---------- تشفير رابط التعبئة: بيفتحه بس الجهاز اللي عمل الرابط ---------- */
 const b64=b=>{let s='';for(const x of new Uint8Array(b))s+=String.fromCharCode(x);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const un64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-const EC={name:'ECDH',namedCurve:'P-256'};
-const aes=(pub,priv,use)=>crypto.subtle.deriveKey({name:'ECDH',public:pub},priv,{name:'AES-GCM',length:256},false,[use]);
-const ensureKey=async()=>{if(S.priv)return;const k=await crypto.subtle.generateKey(EC,true,['deriveKey']);
-  const priv=await crypto.subtle.exportKey('jwk',k.privateKey),pub=b64(await crypto.subtle.exportKey('raw',k.publicKey));
-  if(!S.priv){S.priv=priv;S.pub=pub;save()}};
-const seal=async(pub,obj)=>{const e=await crypto.subtle.generateKey(EC,true,['deriveKey']),iv=crypto.getRandomValues(new Uint8Array(12));
-  const k=await aes(await crypto.subtle.importKey('raw',un64(pub),EC,false,[]),e.privateKey,'encrypt');
-  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(obj)));
-  return [b64(await crypto.subtle.exportKey('raw',e.publicKey)),b64(iv),b64(ct)].join('.')};
-const open=async s=>{const [e,iv,ct]=s.split('.').map(un64);
-  const k=await aes(await crypto.subtle.importKey('raw',e,EC,false,[]),await crypto.subtle.importKey('jwk',S.priv,EC,false,['deriveKey']),'decrypt');
-  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},k,ct)))};
-const base=()=>location.href.split('#')[0];
 
-/* ---------- النموذج ---------- */
-const formHTML=(d,btn)=>`<form id="pf" novalidate autocomplete="off">${GUEST.map((f,i)=>{
-  const v=esc(d[f.id]),a=`id="f-${f.id}" name="${f.id}" aria-describedby="h-${f.id} e-${f.id}"`;
-  return `${i===GREQ.length?'<h2>إذا معروف</h2>':''}<label for="f-${f.id}">${f.label}</label>${f.hint?`<span class="hint" id="h-${f.id}">${f.hint}</span>`:''}${
-  f.opts?`<select ${a}><option value="">اختار</option>${f.opts.map(o=>`<option${o===d[f.id]?' selected':''}>${o}</option>`).join('')}</select>`
-  :`<input ${a} value="${v}" maxlength="${f.max||10}" ${f.ltr||f.date?'class="ltr"':''} ${f.date?'inputmode="numeric" placeholder="يوم/شهر/سنة" data-date':f.type?`type="${f.type}"`:''} ${f.ph?`placeholder="${f.ph}"`:''} ${f.up?'autocapitalize="characters" spellcheck="false"':''}>`}<div class="err" id="e-${f.id}"></div>`}).join('')}
-  <div class="row"><button class="main">${btn}</button></div></form>`;
 const slashes=e=>{const n=latin(e.target.value).replace(/\/{2,}/g,'/');if(n!==e.target.value)e.target.value=n;if(e.inputType==='deleteContentBackward')return;
   if(/^\d{2}$|^\d{2}\/\d{2}$/.test(n))e.target.value=n+'/';else if(/^\d{8}$/.test(n))e.target.value=n.replace(/(..)(..)(....)/,'$1/$2/$3')};
 const showErr=(f,msg)=>{$('#e-'+f.id).textContent=msg;$('#f-'+f.id).setAttribute('aria-invalid',!!msg)};
-const bindForm=done=>{const fm=$('#pf');
-  fm.addEventListener('input',e=>{if('date' in e.target.dataset)slashes(e)});
-  fm.addEventListener('submit',e=>{e.preventDefault();const d=cleanAll(Object.fromEntries(new FormData(fm)));let first;
-    for(const f of GUEST){const msg=problem(f,d[f.id]||'');showErr(f,msg);if(msg&&!first)first=f}
-    if(first)return $('#f-'+first.id).focus();done(d)})};
-
 /* ---------- الشاشات ---------- */
 const head=(h,p,back)=>{$('#top').innerHTML=`${back?`<a class="back" href="#${back}">رجوع</a>`:''}<h1 tabindex="-1">${esc(h)}</h1>${p?`<p>${esc(p)}</p>`:''}`};
 const M=h=>{$('#main').innerHTML=h};
@@ -126,7 +98,7 @@ function list(){
   <div class="row"><a class="btn main" href="#new">بطاقة جديدة</a>${S.people.length?'<a class="btn" href="#sheet">ورقة الحجز</a>':''}</div>
   ${S.people.length?`<input id="q" type="search" aria-label="بحث" placeholder="ابحثي بالاسم أو الجواز أو الجوال" value="${esc(q)}">
   <div class="chips">${['all',...Object.keys(TAGS)].filter(s=>s==='all'||n(s)).map(s=>`<button data-s="${s}" aria-pressed="${filter===s}">${s==='all'?'الكل':TAGS[s]} ${s==='all'?S.people.length:n(s)}</button>`).join('')}</div><ul class="list" id="ls"></ul>`
-  :'<p>ما في حدا لسا. أضيفي أول معتمر، أو ابعتي رابط التعبئة لأهله.</p>'}${online?`<div class="row"><a class="btn" href="#safe">القفل والنسخة الاحتياطية</a></div><p class="dim">${S.bk?`آخر نسخة احتياطية: ${new Date(S.bk).toLocaleDateString('en-GB')}`:'ما في نسخة احتياطية لسا. إذا ضاع الجوال بتضيع البيانات.'}</p>`:''}`);
+  :'<p>ما في حدا لسا. اعملي أول بطاقة.</p>'}${online?`<div class="row"><a class="btn" href="#safe">القفل والنسخة الاحتياطية</a></div><p class="dim">${S.bk?`آخر نسخة احتياطية: ${new Date(S.bk).toLocaleDateString('en-GB')}`:'ما في نسخة احتياطية لسا. إذا ضاع الجوال بتضيع البيانات.'}</p>`:''}`);
   const draw=()=>{const k=latin(q.trim()).toLowerCase(),r=S.people.filter(p=>(filter==='all'||state(p)===filter)&&(!k||[p.d.nameAr,p.d.nameEn,p.d.pass,p.d.phone,p.d.with].join(' ').toLowerCase().includes(k)));
     $('#ls').innerHTML=r.map(p=>`<li><a href="#p-${esc(p.id)}"><b>${esc(name(p))}</b><span class="tag ${state(p)}">${TAGS[state(p)]}</span>${dots(p)}${payTag(p)}${p.note||passWarn(p)?`<small style="grid-column:1/-1">${esc([passWarn(p),p.note].filter(Boolean).join(' '))}</small>`:''}</a></li>`).join('')||'<li><p style="padding-top:16px">ما في حدا هون.</p></li>'};
   if($('#ls')){draw();$('#q').oninput=e=>{q=e.target.value;draw()};on('.chips button',b=>{filter=b.dataset.s;document.querySelectorAll('.chips button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()})}
@@ -141,9 +113,10 @@ function card(p){ // بطاقة وحدة: كل إشي بينحفظ وإنتِ ب
     return `<div class="f"><label for="f-${f.id}">${f.req?'<i class="dot"></i>':''}${f.label}</label><div class="in">${f.opts?`<select ${a}><option value="">اختاري</option>${f.opts.map(o=>`<option${o===p.d[f.id]?' selected':''}>${o}</option>`).join('')}</select>`
     :`<input ${a} value="${v}" maxlength="${f.max||10}" autocomplete="off" class="${f.ltr||f.date?'ltr':''} ${f.secret?'sec':''}" ${f.date?'inputmode="numeric" placeholder="يوم/شهر/سنة" data-date':f.type?`type="${f.type}"`:''} ${f.ph?`placeholder="${f.ph}"`:''} ${f.ltr?'spellcheck="false" autocapitalize="off"':''}>`}${cp}</div>${f.secret?'<div class="mini"><button type="button" id="eye">إظهار</button><button type="button" id="gen">اعمليلي كلمة سر</button></div>':''}<div class="err" id="e-${f.id}"></div></div>`};
   M(`<p id="pw6" class="note stuck" hidden></p>
+  ${fld(FIELDS.find(f=>f.id==='nameAr'))}
   <h2>حساب نسك</h2><p class="dim">الإيميل وكلمة السر اللي عملتيهم لهالمعتمر.</p>${FIELDS.filter(f=>f.acct).map(fld).join('')}
-  <h2>البيانات الضرورية</h2>${GREQ.map(fld).join('')}
-  <h2>خانات إضافية</h2>${GUEST.filter(f=>!f.req).map(fld).join('')}<div id="xs"></div><button type="button" class="wide" id="ax">إضافة خانة</button>
+  <h2>البيانات الضرورية</h2>${INFO.filter(f=>f.req).map(fld).join('')}
+  <h2>خانات إضافية</h2>${INFO.filter(f=>!f.req).map(fld).join('')}<div id="xs"></div><button type="button" class="wide" id="ax">إضافة خانة</button>
   <h2>حالة الحجز</h2><div class="seg" id="bk">${BOOK.map(([v,t])=>`<button type="button" data-v="${v}" aria-pressed="${p.book===v}">${t}</button>`).join('')}</div>
   ${[['u','العمرة'],['r','الروضة']].map(([k,l])=>`<div class="pay"><div><label for="${k}d">يوم ${l}</label><input type="date" id="${k}d" value="${esc(p[k+'d'])}"></div><div><label for="${k}t">الساعة</label><input type="time" id="${k}t" value="${esc(p[k+'t'])}"></div></div>`).join('')}
   <label for="at">رقم الحجز</label><div class="in"><input id="at" maxlength="80" value="${esc(p.at)}">${cp}</div>
@@ -211,7 +184,7 @@ function safe(){
   $('#rs').onsubmit=async e=>{e.preventDefault();const f=$('#rf').files[0];if(!f)return $('#re').textContent='اختاري الملف أول';
     try{const x=JSON.parse(await f.text());if(x.v!==2||!(x.iter>0&&x.iter<=5e6))throw 0;const o=await unwrap(x,await keyOf($('#rp').value,x.salt,x.iter));
       if(S.people.length===1&&Object.keys(S.people[0].d).length===1)S.people=[];
-      const have=new Set(S.people.map(p=>p.id)),n=o.people.filter(p=>!have.has(p.id));S.people.push(...n);if(!S.priv&&o.priv){S.priv=o.priv;S.pub=o.pub}S.office||=o.office;S.wa||=o.wa;
+      const have=new Set(S.people.map(p=>p.id)),n=o.people.filter(p=>!have.has(p.id));S.people.push(...n);
       await save();go('list');toast(`انضاف ${n.length} من النسخة`)}catch{$('#re').textContent='الملف مش صحيح أو كلمة السر غلط'}};
   bindPass(async a=>{await setPass(a);go('list');toast('تغيّرت كلمة السر')});
 }
@@ -220,49 +193,6 @@ function sheet(){
   head('ورقة الحجز','افتحيها على الكمبيوتر أو اطبعيها، وخلّي نسك لحاله على الجوال','list');
   M(`${framed?'':'<div class="row noprint"><button class="main" id="pr">طباعة</button></div>'}${r.map(p=>`<section class="sheet"><h2>${esc(name(p))}</h2><dl>${REQ.filter(f=>f.id!=='nameAr'&&!f.secret).concat(FIELDS.filter(f=>['hotel','arrive','with'].includes(f.id)&&p.d[f.id])).map(f=>`<div><dt>${f.label}</dt><dd>${p.d[f.id]?`<bdi${f.ltr||f.date?'':' style="direction:rtl"'}>${esc(p.d[f.id])}</bdi>`:'<span class="blank">ناقص</span>'}</dd></div>`).join('')}${p.x.filter(x=>x.v).map(x=>`<div><dt>${esc(x.l)}</dt><dd>${esc(x.v)}</dd></div>`).join('')}</dl></section>`).join('')||'<p>ما ضل حدا ناطر حجز.</p>'}<p class="dim">الورقة فيها أرقام جوازات، وكلمات السر مش فيها. مزّقيها بعد ما تخلصوا.</p>`);
   if($('#pr'))$('#pr').onclick=()=>print();
-}
-function link(){
-  head('رابط التعبئة','المعتمر أو ابنه بيعبّي، وإنتِ بتوصلك جاهزة');
-  M(`${online?`<form id="lf" novalidate><label for="o">اسم المكتب</label><span class="hint">بيظهر للمعتمر فوق النموذج</span><input id="o" maxlength="60" value="${esc(S.office)}">
-  <label for="wa">رقم الواتساب تبعك مع مقدمة الدولة</label><span class="hint">عليه بتوصلك البيانات</span><input id="wa" class="ltr" type="tel" maxlength="20" placeholder="+970…" value="${esc(S.wa)}"><div class="err" id="we"></div>
-  <div class="row"><button class="main">اعملي الرابط</button></div></form><div id="out"></div>`
-  :'<p class="note ready">هاي نسخة للتجربة. الرابط اللي بينبعت للناس بيشتغل بعد ما ننشر الموقع. لهلأ، جرّبي النموذج من هون.</p>'}
-  <div class="row"><a class="btn${online?'':' main'}" href="#try">شوفي النموذج زي ما بيشوفه المعتمر</a></div>
-  <h2>كيف بيمشي</h2><ol class="steps"><li>بتبعتي الرابط للمعتمر أو ابنه.</li><li>بيعبّي البيانات، وإذا في غلط أو نقص النموذج بيحكيله.</li><li>بيكبس «ابعتها على واتساب»، فبتوصلك رسالة فيها رابط.</li><li>بتكبسي على الرابط، وبينضاف المعتمر عندك.</li></ol>
-  <p class="dim">افتحي الرابط اللي بيوصلك من نفس الجوال ونفس المتصفح اللي عملتِ فيه رابط التعبئة. البيانات مشفّرة وما بتفتح على جهاز تاني.</p>`);
-  const out=async()=>{await ensureKey();const u=`${base()}#f=${b64(new TextEncoder().encode(JSON.stringify({o:S.office,w:S.wa,k:S.pub})))}`;
-    const msg=`السلام عليكم، عبّوا بيانات المعتمر من هالرابط. جهّزوا الجواز والتأشيرة جنبكم:\n${u}`;
-    $('#out').innerHTML=`<div class="link" id="lk">${esc(u)}</div><div class="row"><a class="btn main" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">ابعتيه على واتساب</a><button id="cp">نسخ الرابط</button></div>`;
-    $('#cp').onclick=()=>copy(u,'انتسخ الرابط')};
-  if(online){$('#lf').onsubmit=e=>{e.preventDefault();const f=FIELDS.find(x=>x.id==='phone'),w=clean(f,$('#wa').value),b=w?f.bad(w):'لازم رقمك عشان توصلك البيانات';$('#we').textContent=b;if(b)return $('#wa').focus();S.wa=w;S.office=$('#o').value.trim();save();out()};if(S.wa)out()}
-}
-function intake(cfg){ // cfg=null: تجربة من داخل التطبيق
-  document.body.dataset.guest=cfg?'1':'';
-  head(cfg?.o||S.office||'بيانات المعتمر','عبّي البيانات من الجواز والتأشيرة. بتاخد كم دقيقة.',cfg?'':'link');
-  M(`<p class="note ready">ما رح نطلب منك كلمة سر ولا رمز نسك. الرمز بيضل معك.</p>${formHTML({},cfg?'جاهز، كمّل':'جرّبي الإرسال')}`);
-  bindForm(async d=>{
-    if(!cfg){add(d);return}
-    try{const u=`${base()}#r=${await seal(cfg.k,d)}`;
-    head('باقي خطوة وحدة','كبسة وحدة وبتوصل البيانات للمكتب');
-    M(`<div class="row"><a class="btn main" target="_blank" rel="noopener" href="https://wa.me/${cfg.w.slice(1)}?text=${encodeURIComponent(`بيانات ${d.nameAr} جاهزة:\n${u}`)}">ابعتها على واتساب</a></div>
-    <p>رح يفتح واتساب والرسالة مكتوبة. اكبس إرسال. البيانات جواها مشفّرة، وما بيفتحها غير المكتب.</p>
-    <div class="row"><button id="again">تعبئة شخص تاني</button></div>`);scrollTo(0,0);
-    $('#again').onclick=()=>{intake(cfg);scrollTo(0,0)}}
-    catch{toast('الرابط ناقص. اطلب من المكتب يبعته مرة تانية')}
-  });
-}
-function add(d){ // نفس الجواز = تحديث، مش شخص مكرر
-  const old=d.pass&&S.people.find(p=>p.d.pass===d.pass)||S.people.find(p=>!p.d.pass&&p.d.nameAr===d.nameAr);
-  let p=old;if(old)old.d={...old.d,...d};else{p=person(d);S.people.push(p)}
-  save();go('p-'+p.id);toast(old?'تحدّثت بياناته':'انضاف للقائمة');
-}
-async function receive(s){
-  head('وصلتك بيانات','','list');
-  try{const d=cleanAll(await open(s));if(!d.nameAr)throw 0;
-    const old=S.people.some(p=>p.d.pass===d.pass);
-    M(`<div class="data">${GUEST.filter(f=>d[f.id]).map(f=>`<p><span class="dim">${f.label}</span><br><b><bdi${f.ltr||f.date?'':' style="direction:rtl"'}>${esc(d[f.id])}</bdi></b></p>`).join('')}</div><div class="row"><button class="main" id="ad">${old?'تحديث بياناته':'إضافة للقائمة'}</button><a class="btn" href="#list">تجاهل</a></div>`);
-    $('#ad').onclick=()=>add(d)}
-  catch{M('<p class="note stuck">ما قدرنا نفتح هالبيانات على هالجهاز.</p><p>افتحي الرسالة من نفس الجوال ونفس المتصفح اللي عملتِ فيه رابط التعبئة. إذا مسحتِ بيانات المتصفح، اعملي رابط جديد واطلبي يعبّوه مرة تانية.</p>')}
 }
 const A=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
 function needs(){
@@ -280,19 +210,15 @@ function needs(){
 const go=h=>{if(location.hash==='#'+h)route();else location.hash=h};
 function route(){
   const h=decodeURIComponent(location.hash.slice(1)),by=id=>S.people.find(p=>p.id===id);let tab='list',p;
-  document.body.dataset.guest='';$('#tabs').hidden=false;$('#main').oninput=$('#main').onclick=null;
-  if(h.startsWith('f=')){$('#tabs').hidden=true;try{const c=JSON.parse(new TextDecoder().decode(un64(h.slice(2))));if(!/^\+\d{9,15}$/.test(c.w)||!c.k||!crypto.subtle)throw 0;intake({o:String(c.o||'').slice(0,60),w:c.w,k:String(c.k)})}catch{head('الرابط ناقص');M('<p>اطلب من المكتب يبعتلك الرابط مرة تانية، وافتحه كامل.</p>')}return}
+  $('#tabs').hidden=false;$('#main').oninput=$('#main').onclick=null;
   if(!S)return gate();
-  if(h.startsWith('r=')){history.replaceState(null,'',base()+'#in');receive(h.slice(2))}
-  else if(h==='new')card();
-  else if(h==='link'){tab='link';link()}
-  else if(h==='try'){tab='link';intake(null)}
+  if(h==='new')card();
   else if(h==='safe'&&online){safe()}
   else if(h==='needs'){tab='needs';needs()}
   else if(h==='sheet')sheet();
   else if(h.startsWith('p-')&&(p=by(h.slice(2))))card(p);
   else list();
-  $('#tabs').innerHTML=[['list','المعتمرين'],['link','رابط التعبئة'],['needs','شو بيطلب نسك']].map(([k,t])=>`<a href="#${k}"${k===tab?' aria-current="page"':''}>${t}</a>`).join('');
+  $('#tabs').innerHTML=[['list','البطاقات'],['needs','شو بيطلب نسك']].map(([k,t])=>`<a href="#${k}"${k===tab?' aria-current="page"':''}>${t}</a>`).join('');
   scrollTo(0,0);
 }
 addEventListener('hashchange',()=>{route();$('#top h1')?.focus({preventScroll:true})});
@@ -301,6 +227,6 @@ if(online){
   addEventListener('storage',async e=>{if(e.key!==KEY||!S)return;const x=stored();if(x?.v!==2||x.salt!==salt){S=K=null;return route()}try{S=await unwrap(x,K);route()}catch{}});
   let seen=0;for(const ev of ['pointerdown','keydown'])addEventListener(ev,()=>{if(S&&Date.now()-seen>6e4){seen=Date.now();if(Date.now()<until)touch()}},true);
   const late=()=>{if(S&&Date.now()>until)lock()};setInterval(late,3e4);document.addEventListener('visibilitychange',late);
-  (location.hash.startsWith('#f=')?Promise.resolve():resume()).then(route);
+  resume().then(route);
 }else{const e=stored();S=e&&Array.isArray(e.people)?fixed(e):first();save();route()}
 }
