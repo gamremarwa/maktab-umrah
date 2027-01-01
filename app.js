@@ -29,13 +29,29 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(36).padStart(2,'0')).join('');
 const person=d=>({id:uid(),d,x:[],book:'no',at:'',ud:'',ut:'',rd:'',rt:'',due:'',fee:'',paid:'',cur:'₪',note:''});
-let S, canStore=true;
-try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
-if(!S||!Array.isArray(S.people)) S={office:'',wa:'',people:[person({nameAr:'مروة محمود غمري'})]};
-S.people=S.people.map(p=>({...person({}),...p,book:p.book||(p.umra==='ok'&&p.rawda==='ok'?'ok':p.umra==='stuck'||p.rawda==='stuck'?'stuck':'no')}));
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));canStore=true}catch{canStore=false}};
+const fixed=s=>({...s,people:(Array.isArray(s?.people)?s.people:[]).map(p=>({...person({}),...p,book:p.book||(p.umra==='ok'&&p.rawda==='ok'?'ok':p.umra==='stuck'||p.rawda==='stuck'?'stuck':'no')}))});
+const first=()=>({office:'',wa:'',people:[person({nameAr:'مروة محمود غمري'})]});
+const stored=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}};
+let S=null, canStore=true, K=null, salt='', until=0; // K = مفتاح القفل، بالذاكرة وبـ IndexedDB لمدة IDLE
+const IDLE=30*60e3, ITER=600000;
 const framed=(()=>{try{return self!==top}catch{return true}})();
 const online=/^https?:$/.test(location.protocol)&&!framed&&!!crypto.subtle; // الرابط بيشتغل بس على موقع منشور
+
+/* ---------- القفل: البيانات مشفّرة على الجهاز بكلمة سر المكتب ---------- */
+const put=v=>{try{localStorage.setItem(KEY,JSON.stringify(v));canStore=true}catch{canStore=false}};
+const keyOf=async(pw,sl,iter=ITER)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:un64(sl),iterations:iter},await crypto.subtle.importKey('raw',new TextEncoder().encode(pw.normalize('NFKC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+const wrap=async()=>{const iv=crypto.getRandomValues(new Uint8Array(12)),sl=salt;return {v:2,salt:sl,iter:ITER,iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},K,new TextEncoder().encode(JSON.stringify(S))))}};
+const unwrap=async(e,k)=>fixed(JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(e.iv)},k,un64(e.ct)))));
+let dirty=false,busy=Promise.resolve();
+const save=()=>{if(!online)return put(S);dirty=true;return busy=busy.then(async()=>{if(!dirty||!K||!S)return;dirty=false;put(await wrap())}).catch(()=>{canStore=false})};
+const idb=(mode,fn)=>new Promise(ok=>{try{const o=indexedDB.open('umrah-office',1);o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onerror=()=>ok(null);
+  o.onsuccess=()=>{const db=o.result,t=db.transaction('k',mode),q=fn(t.objectStore('k'));t.oncomplete=()=>{db.close();ok(q.result)};t.onerror=()=>{db.close();ok(null)}}}catch{ok(null)}});
+const touch=()=>{until=Date.now()+IDLE;return idb('readwrite',o=>o.put({K,salt,until},'s'))};
+const lock=async()=>{await busy;S=K=null;until=0;await idb('readwrite',o=>o.delete('s'));route()};
+const resume=async()=>{const e=stored(),c=await idb('readonly',o=>o.get('s'));if(e?.v!==2||!c)return;
+  if(c.until<Date.now()||c.salt!==e.salt)return void await idb('readwrite',o=>o.delete('s'));
+  try{S=await unwrap(e,c.K);K=c.K;salt=c.salt;await touch()}catch{}};
+const setPass=async pw=>{await busy;const sl=b64(crypto.getRandomValues(new Uint8Array(16))),k=await keyOf(pw,sl);K=k;salt=sl;await save();await touch()};
 
 /* ---------- أدوات ---------- */
 const latin=s=>s.replace(/[٠-٩]/g,c=>c.charCodeAt(0)-0x660).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-0x6f0);
@@ -106,11 +122,11 @@ function list(){
   const owe=CUR.map(c=>[S.people.filter(p=>p.cur===c&&p.book!=='cancel').reduce((a,p)=>a+left(p),0),c]).filter(x=>x[0]).map(([v,c])=>`${Math.round(v*100)/100} ${c}`).join(' و ');
   head('المعتمرين',S.people.length?`تم الحجز لـ ${n('ok')} من ${S.people.length}${owe?`. باقي تحصيله ${owe}`:''}`:'');
   M(`${canStore?'':'<p class="note stuck">المتصفح مانع الحفظ. اللي بتكتبيه رح يروح لما تسكّري الصفحة.</p>'}
-  <p class="note miss">نسخة تجربة: البيانات بتنحفظ على هالجهاز بس وبدون قفل. لا تحطي جوازات أو كلمات سر حقيقية لحد ما نضيف القفل.</p>
+  ${online?'':'<p class="note miss">نسخة تجربة بدون قفل. لا تحطي فيها بيانات حقيقية، واستعملي الموقع النهائي للشغل.</p>'}
   <div class="row"><a class="btn main" href="#new">بطاقة جديدة</a>${S.people.length?'<a class="btn" href="#sheet">ورقة الحجز</a>':''}</div>
   ${S.people.length?`<input id="q" type="search" aria-label="بحث" placeholder="ابحثي بالاسم أو الجواز أو الجوال" value="${esc(q)}">
   <div class="chips">${['all',...Object.keys(TAGS)].filter(s=>s==='all'||n(s)).map(s=>`<button data-s="${s}" aria-pressed="${filter===s}">${s==='all'?'الكل':TAGS[s]} ${s==='all'?S.people.length:n(s)}</button>`).join('')}</div><ul class="list" id="ls"></ul>`
-  :'<p>ما في حدا لسا. أضيفي أول معتمر، أو ابعتي رابط التعبئة لأهله.</p>'}`);
+  :'<p>ما في حدا لسا. أضيفي أول معتمر، أو ابعتي رابط التعبئة لأهله.</p>'}${online?`<div class="row"><a class="btn" href="#safe">القفل والنسخة الاحتياطية</a></div><p class="dim">${S.bk?`آخر نسخة احتياطية: ${new Date(S.bk).toLocaleDateString('en-GB')}`:'ما في نسخة احتياطية لسا. إذا ضاع الجوال بتضيع البيانات.'}</p>`:''}`);
   const draw=()=>{const k=latin(q.trim()).toLowerCase(),r=S.people.filter(p=>(filter==='all'||state(p)===filter)&&(!k||[p.d.nameAr,p.d.nameEn,p.d.pass,p.d.phone,p.d.with].join(' ').toLowerCase().includes(k)));
     $('#ls').innerHTML=r.map(p=>`<li><a href="#p-${esc(p.id)}"><b>${esc(name(p))}</b><span class="tag ${state(p)}">${TAGS[state(p)]}</span>${dots(p)}${payTag(p)}${p.note||passWarn(p)?`<small style="grid-column:1/-1">${esc([passWarn(p),p.note].filter(Boolean).join(' '))}</small>`:''}</a></li>`).join('')||'<li><p style="padding-top:16px">ما في حدا هون.</p></li>'};
   if($('#ls')){draw();$('#q').oninput=e=>{q=e.target.value;draw()};on('.chips button',b=>{filter=b.dataset.s;document.querySelectorAll('.chips button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()})}
@@ -168,6 +184,36 @@ function card(p){ // بطاقة وحدة: كل إشي بينحفظ وإنتِ ب
     if(!p.d.nameAr&&!p.d.nameEn){first=FIELDS.find(f=>f.id==='nameAr');showErr(first,'اكتبي الاسم على الأقل')}
     if(first){$('#f-'+first.id).focus();return toast('في خانة بدها تصليح')}
     keep();const m=missing(p).length;go('list');toast(canStore?(m?`انحفظت. باقي ${m} خانات فاضية`:'انحفظت، وكل البيانات كاملة'):'المتصفح مانع الحفظ')};
+}
+const pwBox=(id,l,h='')=>`<label for="${id}">${l}</label>${h?`<span class="hint">${h}</span>`:''}<input id="${id}" type="password" class="ltr" maxlength="100" autocomplete="${id==='p1'||id==='p2'?'new':'current'}-password">`;
+const newPass=btn=>`<form id="np">${pwBox('p1','كلمة سر للتطبيق','8 خانات أو أكثر. مش كلمة سر نسك، هاي للتطبيق نفسه.')}${pwBox('p2','اكتبيها مرة تانية')}<div class="err" id="pe" role="alert"></div><div class="row"><button class="main">${btn}</button></div></form>`;
+const bindPass=done=>{$('#np').onsubmit=async e=>{e.preventDefault();const a=$('#p1').value,m=a.length<8?'لازم 8 خانات أو أكثر':a!==$('#p2').value?'الكلمتين مش زي بعض':'';$('#pe').textContent=m;if(m)return;
+  const b=e.submitter||$('#np button');b.disabled=true;await done(a)}};
+function gate(){ // أول مرة: اختيار كلمة سر. بعدها: فتح القفل
+  $('#tabs').hidden=true;const e=stored();
+  if(e?.v!==2){head('اختاري كلمة سر','بتقفل كل بيانات المعتمرين على هالجهاز');
+    M(`<p class="note miss">احفظيها بمكان آمن. إذا نسيتيها ما حدا بيقدر يرجّع البيانات، ولا حتى إحنا.</p>${newPass('قفل وابدئي')}`);
+    bindPass(async a=>{S=e&&Array.isArray(e.people)?fixed(e):first();await setPass(a);route()});return}
+  head('مقفول','اكتبي كلمة سر التطبيق');
+  M(`<form id="un">${pwBox('pw0','كلمة السر')}<div class="err" id="pe" role="alert"></div><div class="row"><button class="main">فتح</button></div></form><details><summary>نسيت كلمة السر</summary><p>ما في طريقة نرجّعها. بتقدري تمسحي كل إشي على هالجهاز وتبلّشي من جديد.</p><button class="danger" id="wipe">مسح كل البيانات</button></details>`);
+  $('#pw0').focus();
+  $('#un').onsubmit=async ev=>{ev.preventDefault();const b=$('#un button');b.disabled=true;try{const k=await keyOf($('#pw0').value,e.salt,e.iter);S=await unwrap(e,k);K=k;salt=e.salt;await touch();route()}catch{$('#pe').textContent='كلمة السر غلط';b.disabled=false;$('#pw0').select()}};
+  $('#wipe').onclick=ev=>{const b=ev.target;if(!b.dataset.y){b.dataset.y=1;b.textContent='أكيد؟ اضغطي مرة تانية للمسح النهائي';return}localStorage.removeItem(KEY);route()};
+}
+function safe(){
+  head('القفل والنسخة الاحتياطية','','list');
+  M(`<h2>القفل</h2><p>بيقفل لحاله بعد نص ساعة بدون استعمال. إذا بدك تعطي الجوال لحدا، اقفليه بإيدك.</p><div class="row"><button class="main" id="lk0">قفل هلأ</button></div>
+  <h2>نسخة احتياطية</h2><p>ملف مشفّر بنفس كلمة السر. نزّليه كل كم يوم واحفظيه برّا الجوال. وبتقدري تفتحيه على اللابتوب.</p><div class="row"><button id="dl">تنزيل نسخة</button></div>
+  <h2>استرجاع نسخة</h2><p>بيضيف المعتمرين اللي بالملف ومش عندك. ما بيمسح ولا بيغيّر الموجود.</p><form id="rs"><label for="rf">ملف النسخة</label><input id="rf" type="file" accept=".json,application/json">${pwBox('rp','كلمة السر وقت عمل النسخة')}<div class="err" id="re" role="alert"></div><div class="row"><button>استرجاع</button></div></form>
+  <h2>تغيير كلمة السر</h2>${newPass('تغيير')}`);
+  $('#lk0').onclick=lock;
+  $('#dl').onclick=async()=>{S.bk=Date.now();await save();const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(await wrap())],{type:'application/json'})),d=new Date();a.href=u;a.download=`umrah-backup-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(u),60e3);toast('نزلت النسخة على الجهاز')};
+  $('#rs').onsubmit=async e=>{e.preventDefault();const f=$('#rf').files[0];if(!f)return $('#re').textContent='اختاري الملف أول';
+    try{const x=JSON.parse(await f.text());if(x.v!==2||!(x.iter>0&&x.iter<=5e6))throw 0;const o=await unwrap(x,await keyOf($('#rp').value,x.salt,x.iter));
+      if(S.people.length===1&&Object.keys(S.people[0].d).length===1)S.people=[];
+      const have=new Set(S.people.map(p=>p.id)),n=o.people.filter(p=>!have.has(p.id));S.people.push(...n);if(!S.priv&&o.priv){S.priv=o.priv;S.pub=o.pub}S.office||=o.office;S.wa||=o.wa;
+      await save();go('list');toast(`انضاف ${n.length} من النسخة`)}catch{$('#re').textContent='الملف مش صحيح أو كلمة السر غلط'}};
+  bindPass(async a=>{await setPass(a);go('list');toast('تغيّرت كلمة السر')});
 }
 function sheet(){
   const r=S.people.filter(p=>p.book!=='ok'&&p.book!=='cancel');
@@ -236,10 +282,12 @@ function route(){
   const h=decodeURIComponent(location.hash.slice(1)),by=id=>S.people.find(p=>p.id===id);let tab='list',p;
   document.body.dataset.guest='';$('#tabs').hidden=false;$('#main').oninput=$('#main').onclick=null;
   if(h.startsWith('f=')){$('#tabs').hidden=true;try{const c=JSON.parse(new TextDecoder().decode(un64(h.slice(2))));if(!/^\+\d{9,15}$/.test(c.w)||!c.k||!crypto.subtle)throw 0;intake({o:String(c.o||'').slice(0,60),w:c.w,k:String(c.k)})}catch{head('الرابط ناقص');M('<p>اطلب من المكتب يبعتلك الرابط مرة تانية، وافتحه كامل.</p>')}return}
+  if(!S)return gate();
   if(h.startsWith('r=')){history.replaceState(null,'',base()+'#in');receive(h.slice(2))}
   else if(h==='new')card();
   else if(h==='link'){tab='link';link()}
   else if(h==='try'){tab='link';intake(null)}
+  else if(h==='safe'&&online){safe()}
   else if(h==='needs'){tab='needs';needs()}
   else if(h==='sheet')sheet();
   else if(h.startsWith('p-')&&(p=by(h.slice(2))))card(p);
@@ -248,6 +296,11 @@ function route(){
   scrollTo(0,0);
 }
 addEventListener('hashchange',()=>{route();$('#top h1')?.focus({preventScroll:true})});
-if(!location.hash.startsWith('#f='))save();
-route();
+if(online){
+  // تبويب تاني حفظ: منقرا آخر نسخة عشان ما نمسح شغله
+  addEventListener('storage',async e=>{if(e.key!==KEY||!S)return;const x=stored();if(x?.v!==2||x.salt!==salt){S=K=null;return route()}try{S=await unwrap(x,K);route()}catch{}});
+  let seen=0;for(const ev of ['pointerdown','keydown'])addEventListener(ev,()=>{if(S&&Date.now()-seen>6e4){seen=Date.now();if(Date.now()<until)touch()}},true);
+  const late=()=>{if(S&&Date.now()>until)lock()};setInterval(late,3e4);document.addEventListener('visibilitychange',late);
+  (location.hash.startsWith('#f=')?Promise.resolve():resume()).then(route);
+}else{const e=stored();S=e&&Array.isArray(e.people)?fixed(e):first();save();route()}
 }
